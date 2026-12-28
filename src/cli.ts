@@ -1,16 +1,32 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEFAULT_PARAMS, resolveParams, type PartialSimParams } from './sim/params.ts';
-import { runSimulation, type SimResult } from './sim/run.ts';
+import { mixAudio, writeWav } from './audio/mix.ts';
+import { muxAudio, renderVideo } from './render/driver.ts';
+import { readDeepSeekKey } from './script/deepseek.ts';
+import { parseGuion, serializeGuion, validateGuion, type GuionBlock } from './script/guion.ts';
+import { writeNarration } from './script/narration.ts';
+import { buildEditPlan } from './script/plan.ts';
+import { DEFAULT_PARAMS, resolveParams, ticksPerDay, type PartialSimParams } from './sim/params.ts';
+import { runSimulation, type DayMetrics, type SimEvent, type SimResult } from './sim/run.ts';
 import { openSnapshotWriter, writeTrace, type TraceMeta } from './sim/trace.ts';
+import { buildTimeline, writeTimeline } from './timeline/build.ts';
+import type { Voice } from './tts/kokoro.ts';
 
 const HELP = `Uso: node src/cli.ts <comando> [opciones]
 
 Comandos:
   doctor   Comprueba el entorno: node, chrome, ffmpeg, clave y saldo de DeepSeek
   sim      Simula el pueblo y escribe su trace
+  video    Pipeline completo del vídeo: guion, voz, timeline, audio, render y mux
+
+Opciones de video:
+  --slug <nombre>      Carpeta dentro de videos/ (por defecto zombi-100-dias)
+  --voz <voz>          Voz de Kokoro: ef_dora | em_alex | em_santa
+  --speed <n>          Velocidad de la voz (por defecto 1)
+  --guion-nuevo        Regenera guion.es.md con DeepSeek aunque ya exista
+  --solo-audio         Se queda en el audio y no renderiza frames
+  --desde <f> --hasta <f>  Renderiza sólo ese rango de frames (pruebas)
 
 Opciones de sim:
   --video <dir>        Carpeta del vídeo (por defecto videos/zombi-100-dias)
@@ -156,22 +172,6 @@ async function cmdSim(flags: Map<string, string>): Promise<void> {
   console.log(`Trace escrito en ${traceDir}`);
 }
 
-function readDeepSeekKey(): string | null {
-  if (process.env.DEEPSEEK_API_KEY) return process.env.DEEPSEEK_API_KEY;
-  const file = join(homedir(), '.ytstudio', 'env');
-  if (!existsSync(file)) return null;
-  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq < 0) continue;
-    if (trimmed.slice(0, eq).trim() === 'DEEPSEEK_API_KEY') {
-      return trimmed.slice(eq + 1).trim();
-    }
-  }
-  return null;
-}
-
 async function cmdDoctor(): Promise<void> {
   const ok = (label: string, detail: string): void => console.log(`  ok     ${label}: ${detail}`);
   const missing = (label: string, detail: string): void => console.log(`  falta  ${label}: ${detail}`);
@@ -216,6 +216,114 @@ async function cmdDoctor(): Promise<void> {
   }
 }
 
+async function cmdVideo(flags: Map<string, string>): Promise<void> {
+  const slug = flags.get('slug') ?? 'zombi-100-dias';
+  const videoDir = join('videos', slug);
+  const traceDir = join(videoDir, 'trace');
+  const outDir = join(videoDir, 'out');
+  const cacheDir = join(videoDir, 'cache', 'tts');
+  mkdirSync(outDir, { recursive: true });
+
+  const meta = JSON.parse(readFileSync(join(traceDir, 'meta.json'), 'utf8')) as TraceMeta;
+  const params = resolveParams(meta.params);
+  const events = JSON.parse(readFileSync(join(traceDir, 'events.json'), 'utf8')) as SimEvent[];
+  const metrics = JSON.parse(readFileSync(join(traceDir, 'metrics.json'), 'utf8')) as DayMetrics[];
+
+  const plan = buildEditPlan(params, events);
+  const narrated = plan.filter((block) => block.scene === 'town_overview').length;
+  console.log(`Plan de montaje: ${plan.length} bloques (${narrated} narrados)`);
+
+  const ideaFile = join(videoDir, 'idea.md');
+  const idea = existsSync(ideaFile)
+    ? readFileSync(ideaFile, 'utf8').trim()
+    : 'Un zombi en un pueblo de 5.000 habitantes y la simulación en marcha 100 días.';
+  const voice = (flags.get('voz') ?? 'ef_dora') as Voice;
+  const speed = numeric(flags, 'speed') ?? 1;
+  const guionFile = join(videoDir, 'guion.es.md');
+
+  if (!existsSync(guionFile) || flags.has('guion-nuevo')) {
+    console.log('Generando la narración con DeepSeek...');
+    const texts = await writeNarration({ idea, params, plan, events, metrics });
+    const last = metrics[metrics.length - 1];
+    const blocks: GuionBlock[] = plan.map((block): GuionBlock => {
+      if (block.scene === 'title_card') {
+        return { scene: 'title_card', props: { text: '100 DÍAS', sub: 'Un zombi en un pueblo de 5.000 habitantes' }, narration: '' };
+      }
+      if (block.scene === 'outro_card') {
+        return {
+          scene: 'outro_card',
+          props: { text: 'DÍA 100', sub: `${last.healthy.toLocaleString('es-ES')} supervivientes` },
+          narration: '',
+        };
+      }
+      return {
+        scene: 'town_overview',
+        props: { days: `${block.startDay}-${block.endDay}` },
+        narration: texts.get(block.index) ?? '',
+      };
+    });
+    writeFileSync(guionFile, serializeGuion(blocks, `Guion — ${slug}`), 'utf8');
+    console.log(`Guion escrito en ${guionFile}`);
+  }
+
+  const guion = parseGuion(readFileSync(guionFile, 'utf8'));
+  const problems = validateGuion(guion, plan.length);
+  if (problems.length > 0) throw new Error(`Guion inválido:\n- ${problems.join('\n- ')}`);
+
+  console.log('Sintetizando la voz...');
+  const timeline = await buildTimeline({
+    params,
+    plan,
+    guion: guion.blocks,
+    cacheDir,
+    voice,
+    speed,
+    snapshotCount: meta.snapshotCount,
+  });
+  writeTimeline(videoDir, timeline);
+  const frameCount = Math.round(timeline.duration * timeline.fps);
+  console.log(`Timeline: ${timeline.duration.toFixed(1)} s, ${frameCount} frames`);
+
+  console.log('Mezclando el audio...');
+  const stereo = mixAudio({
+    timeline,
+    cacheDir,
+    events,
+    metrics,
+    ticksPerDay: ticksPerDay(params),
+    agents: params.agents,
+  });
+  const audioFile = join(outDir, 'audio.wav');
+  writeWav(audioFile, stereo);
+  console.log(`Audio: ${audioFile}`);
+
+  if (flags.has('solo-audio')) return;
+
+  const from = numeric(flags, 'desde');
+  const to = numeric(flags, 'hasta');
+  const silentFile = join(outDir, 'video.mp4');
+  console.log(`Renderizando frames ${from ?? 0}..${to ?? frameCount}...`);
+  await renderVideo({
+    rootDir: process.cwd(),
+    harnessDir: join('src', 'render', 'harness'),
+    videoDir,
+    outputFile: silentFile,
+    fps: timeline.fps,
+    frameCount,
+    from,
+    to,
+  });
+
+  if (from !== undefined || to !== undefined) {
+    console.log('Render parcial: no se hace el mux final.');
+    return;
+  }
+
+  const finalFile = join(outDir, `${slug}.mp4`);
+  await muxAudio(silentFile, audioFile, finalFile);
+  console.log(`Vídeo final: ${finalFile}`);
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const command = args[0] ?? 'help';
@@ -227,6 +335,9 @@ async function main(): Promise<void> {
       break;
     case 'doctor':
       await cmdDoctor();
+      break;
+    case 'video':
+      await cmdVideo(flags);
       break;
     case 'help':
     case '--help':

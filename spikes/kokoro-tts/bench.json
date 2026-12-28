@@ -1,0 +1,303 @@
+{
+  "dtype": "fp32",
+  "loadMs": 664.6,
+  "short": {
+    "es": {
+      "text": "El día doce, el hospital deja de responder. Nadie sabe cuántos han muerto esta noche.",
+      "chars": 85,
+      "runs": [
+        {
+          "wallMs": 749.3,
+          "modelMs": 715,
+          "audioSec": 5.475,
+          "rtf": 7.31,
+          "chunks": 1,
+          "words": 15,
+          "hash": "3455837bf3c00bff780a6073732c5293f69932be47ffa7095e4fd0e5e5d4b711"
+        },
+        {
+          "wallMs": 823.1,
+          "modelMs": 798.4,
+          "audioSec": 5.475,
+          "rtf": 6.65,
+          "chunks": 1,
+          "words": 15,
+          "hash": "3455837bf3c00bff780a6073732c5293f69932be47ffa7095e4fd0e5e5d4b711"
+        },
+        {
+          "wallMs": 819,
+          "modelMs": 811.1,
+          "audioSec": 5.475,
+          "rtf": 6.68,
+          "chunks": 1,
+          "words": 15,
+          "hash": "3455837bf3c00bff780a6073732c5293f69932be47ffa7095e4fd0e5e5d4b711"
+        }
+      ],
+      "wallMs": {
+        "median": 819,
+        "min": 749.3,
+        "max": 823.1
+      },
+      "rtf": {
+        "median": 6.68,
+        "min": 6.65,
+        "max": 7.31
+      },
+      "audioSec": 5.475
+    },
+    "en": {
+      "text": "On day twelve, the hospital stops responding. Nobody knows how many died tonight.",
+      "chars": 81,
+      "runs": [
+        {
+          "wallMs": 914,
+          "modelMs": 834.1,
+          "audioSec": 5.65,
+          "rtf": 6.18,
+          "chunks": 1,
+          "words": 13,
+          "hash": "67bfcb3de92667038bbe70c79783edfc45496e1ace2c421f0a71eca1c3ad00a8"
+        },
+        {
+          "wallMs": 795.3,
+          "modelMs": 765.3,
+          "audioSec": 5.65,
+          "rtf": 7.1,
+          "chunks": 1,
+          "words": 13,
+          "hash": "67bfcb3de92667038bbe70c79783edfc45496e1ace2c421f0a71eca1c3ad00a8"
+        },
+        {
+          "wallMs": 818.1,
+          "modelMs": 808.5,
+          "audioSec": 5.65,
+          "rtf": 6.91,
+          "chunks": 1,
+          "words": 13,
+          "hash": "67bfcb3de92667038bbe70c79783edfc45496e1ace2c421f0a71eca1c3ad00a8"
+        }
+      ],
+      "wallMs": {
+        "median": 818.1,
+        "min": 795.3,
+        "max": 914
+      },
+      "rtf": {
+        "median": 6.91,
+        "min": 6.18,
+        "max": 7.1
+      },
+      "audioSec": 5.65
+    }
+  },
+  "scripts": {
+    "es": {
+      "voice": "ef_dora",
+      "chars": 2997,
+      "runs": [
+        {
+          "wallMs": 28462,
+          "modelMs": 28168.8,
+          "audioSec": 173.525,
+          "rtf": 6.1,
+          "charsPerSec": 105.3,
+          "chunks": 11,
+          "words": 531,
+          "monotonic": true,
+          "lastWordBeforeAudioEnd": true,
+          "discrepancySamples": 0,
+          "hash": "e8dc6825c2ea0d27a58b4cb00415430b022825d1d781eb49f8ccb72a6e54cb78"
+        },
+        {
+          "wallMs": 27660.7,
+          "modelMs": 27451.9,
+          "audioSec": 173.525,
+          "rtf": 6.27,
+          "charsPerSec": 108.3,
+          "chunks": 11,
+          "words": 531,
+          "monotonic": true,
+          "lastWordBeforeAudioEnd": true,
+          "discrepancySamples": 0,
+          "hash": "e8dc6825c2ea0d27a58b4cb00415430b022825d1d781eb49f8ccb72a6e54cb78"
+        },
+        {
+          "wallMs": 27467.8,
+          "modelMs": 27265.8,
+          "audioSec": 173.525,
+          "rtf": 6.32,
+          "charsPerSec": 109.1,
+          "chunks": 11,
+          "words": 531,
+          "monotonic": true,
+          "lastWordBeforeAudioEnd": true,
+          "discrepancySamples": 0,
+          "hash": "e8dc6825c2ea0d27a58b4cb00415430b022825d1d781eb49f8ccb72a6e54cb78"
+        }
+      ],
+      "deterministic": true,
+      "wallMs": {
+        "median": 27660.7,
+        "min": 27467.8,
+        "max": 28462
+      },
+      "rtf": {
+        "median": 6.27,
+        "min": 6.1,
+        "max": 6.32
+      },
+      "audioSec": 173.525,
+      "charsPerSec": 108.3,
+      "realtimeFactor": 6.27,
+      "extrapolation25000": {
+        "wallSeconds": 230.7,
+        "wallSecondsInclLoad": 231.4,
+        "audioSeconds": 1447.5,
+        "audioMinutes": 24.1
+      }
+    },
+    "en": {
+      "voice": "af_heart",
+      "chars": 2950,
+      "runs": [
+        {
+          "wallMs": 29812.7,
+          "modelMs": 29517.3,
+          "audioSec": 187.675,
+          "rtf": 6.3,
+          "charsPerSec": 99,
+          "chunks": 11,
+          "words": 492,
+          "monotonic": true,
+          "lastWordBeforeAudioEnd": true,
+          "discrepancySamples": 0,
+          "hash": "adfc7f90197f791c5828f989387e21f1a922547a9e5edcdd9b73bbea61c31efd"
+        },
+        {
+          "wallMs": 27096.5,
+          "modelMs": 26890,
+          "audioSec": 187.675,
+          "rtf": 6.93,
+          "charsPerSec": 108.9,
+          "chunks": 11,
+          "words": 492,
+          "monotonic": true,
+          "lastWordBeforeAudioEnd": true,
+          "discrepancySamples": 0,
+          "hash": "adfc7f90197f791c5828f989387e21f1a922547a9e5edcdd9b73bbea61c31efd"
+        },
+        {
+          "wallMs": 26167.2,
+          "modelMs": 25961,
+          "audioSec": 187.675,
+          "rtf": 7.17,
+          "charsPerSec": 112.7,
+          "chunks": 11,
+          "words": 492,
+          "monotonic": true,
+          "lastWordBeforeAudioEnd": true,
+          "discrepancySamples": 0,
+          "hash": "adfc7f90197f791c5828f989387e21f1a922547a9e5edcdd9b73bbea61c31efd"
+        }
+      ],
+      "deterministic": true,
+      "wallMs": {
+        "median": 27096.5,
+        "min": 26167.2,
+        "max": 29812.7
+      },
+      "rtf": {
+        "median": 6.93,
+        "min": 6.3,
+        "max": 7.17
+      },
+      "audioSec": 187.675,
+      "charsPerSec": 108.9,
+      "realtimeFactor": 6.93,
+      "extrapolation25000": {
+        "wallSeconds": 229.6,
+        "wallSecondsInclLoad": 230.3,
+        "audioSeconds": 1590.5,
+        "audioMinutes": 26.5
+      }
+    }
+  },
+  "dtypeComparison": {
+    "text": "El día doce, el hospital deja de responder. Nadie sabe cuántos han muerto esta noche.",
+    "q8": {
+      "loadMs": 467.4,
+      "runs": [
+        {
+          "wallMs": 2745.7,
+          "audioSec": 5.475,
+          "rtf": 1.99,
+          "words": [
+            0.225,
+            0.35,
+            0.575,
+            1.05,
+            1.15,
+            1.675,
+            1.95,
+            2.025,
+            3.075,
+            3.425,
+            3.725,
+            4.25,
+            4.425,
+            4.75,
+            5.025
+          ],
+          "hash": "1542965d2314c398c5fb207ad3ef38bf313341c88295e96861cb0d892b394111"
+        },
+        {
+          "wallMs": 2719.8,
+          "audioSec": 5.475,
+          "rtf": 2.01,
+          "words": [
+            0.225,
+            0.35,
+            0.575,
+            1.05,
+            1.15,
+            1.675,
+            1.95,
+            2.025,
+            3.075,
+            3.425,
+            3.725,
+            4.25,
+            4.425,
+            4.75,
+            5.025
+          ],
+          "hash": "1542965d2314c398c5fb207ad3ef38bf313341c88295e96861cb0d892b394111"
+        }
+      ]
+    },
+    "fp32": {
+      "loadMs": 664.6,
+      "runs": [
+        {
+          "wallMs": 749.3,
+          "audioSec": 5.475,
+          "rtf": 7.31,
+          "hash": "3455837bf3c00bff780a6073732c5293f69932be47ffa7095e4fd0e5e5d4b711"
+        },
+        {
+          "wallMs": 823.1,
+          "audioSec": 5.475,
+          "rtf": 6.65,
+          "hash": "3455837bf3c00bff780a6073732c5293f69932be47ffa7095e4fd0e5e5d4b711"
+        },
+        {
+          "wallMs": 819,
+          "audioSec": 5.475,
+          "rtf": 6.68,
+          "hash": "3455837bf3c00bff780a6073732c5293f69932be47ffa7095e4fd0e5e5d4b711"
+        }
+      ]
+    }
+  }
+}

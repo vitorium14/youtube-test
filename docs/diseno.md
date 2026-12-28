@@ -517,7 +517,63 @@ simulación que "casi siempre" sale bien.
 - **Fase 6 — escala y publicación**: render paralelo, reanudación, `storyboard`,
   subtítulos SRT, miniatura, capítulos para la descripción.
 
-## 15. Lo que falta decidir
+## 15. Entrega v1: primer vídeo completo
+
+`videos/zombi-100-dias/out/zombi-100-dias.mp4` — **5:05**, 1920×1080, 30 fps,
+H.264 High bt709 + AAC 48 kHz estéreo (loudnorm a -14 LUFS), 298 MB.
+
+Un solo comando: `node src/cli.ts video --slug zombi-100-dias`. Dentro caben las cinco
+etapas: trace ya existente, guion con DeepSeek (19 bloques narrados), 19 voces Kokoro,
+timeline de 305 s con su mapeo film↔sim, mezcla de audio y 9.150 frames.
+
+### Decisiones que estaban abiertas y así quedaron
+
+| Decisión | Valor |
+|---|---|
+| Idioma y voz | Español, `ef_dora` de Kokoro, velocidad 1,0 |
+| Montaje | Regla determinista: fronteras en los días con evento importante, bloques de ≤ 7 días |
+| Música y SFX | Sintetizados por código (no hay clave de ElevenLabs) |
+| Resolución | 1920×1080 a 30 fps |
+| Duración | 5:05 (objetivo: 5 min) |
+
+### Lo que se aprendió implementando (no estaba en el diseño)
+
+- **Kokoro en español funciona, pero no por la puerta oficial.** `kokoro-js` limita su
+  fonemizador a inglés y su wasm no trae los diccionarios; `@echogarden/espeak-ng-emscripten`
+  sí los trae (22,9 MB) y sus fonemas IPA entran directos en el tokenizador de Kokoro. Esa
+  es la vía que usó el vídeo, en Node y sin Python.
+- **Timings por palabra**: los del vídeo salen de los eventos de palabra de espeak
+  reescalados a la duración real de Kokoro. El spike midió que el reparto proporcional
+  tendría 0,12-0,21 s de error medio y que el timing nativo del ONNX con `pred_dur` tiene
+  menos de 43 ms en las 8 muestras probadas. Queda pendiente cambiar a `pred_dur`.
+- **`q8` contra `fp32`**: el spike midió RTF ~2,0× con q8 y ~6,3-7,3× con fp32. Este vídeo
+  se hizo con q8 (~3 min de voz); con fp32 sería tres veces más rápido.
+- **DeepSeek y los modelos de razonamiento**: 21 párrafos en una sola llamada no caben
+  (se gasta todo `max_tokens` razonando y el JSON llega cortado). El vídeo salió con tandas
+  de 3 bloques y con `deepseek-flash` primero, que razona mucho menos.
+- **Render real**: 60 fps de media (16,7 ms/frame), bastante mejor que el pico de 50 fps
+  del spike. Los 9.150 frames salieron en ~2,5 min.
+- **Dos trampas de color en el canvas**: con `outputColorSpace = SRGBColorSpace` los colores
+  de vértice se interpretan como lineales (pasarlos en sRGB los lava hasta el blanco); y
+  con `AdditiveBlending` miles de puntos superpuestos se saturan a blanco, con lo que deja
+  de verse lo que importa: la mezcla de estados.
+
+### Problemas conocidos, para la siguiente vuelta
+
+1. **El borde del mundo**: los vecinos que huyen se acumulan contra ±149 y se ve una línea
+   de puntos en el encuadre. Se arregla en la simulación acotando el objetivo de huida,
+   pero eso cambia la dinámica y obliga a re-ajustar el arco y regenerar el guion.
+2. **Timings estimados**: pasar a `pred_dur` del ONNX con timestamps.
+3. **Música y SFX procedurales**: cumplen y no dependen de licencias, pero no compiten con
+   un catálogo. Con clave de ElevenLabs se generan una vez y se guardan en `assets/`.
+4. **El validador no comprueba las cifras**: revisa escenas, props y longitudes, pero no
+   que los números del texto existen en el trace. En este vídeo el modelo los respetó, pero
+   eso sigue siendo fe ciega.
+5. **El guion se escribe con tandas de 3 bloques porque el modelo de razonamiento se pasa**;
+   con un modelo sin razonamiento o con un presupuesto mayor de salida se podría hacer de
+   una vez.
+
+## 16. Lo que falta decidir
 
 1. **Montaje**: ¿confirmas que el reparto de planos lo decide una regla determinista sobre
    los eventos y el LLM sólo redacta la narración? La alternativa es pedirle los rangos de
