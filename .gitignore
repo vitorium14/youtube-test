@@ -1,0 +1,15 @@
+# Secretos y configuración local
+.env
+.env.*
+
+# Node
+node_modules/
+
+# Artefactos generados por vídeo
+trace/
+cache/
+out/
+
+# Spikes y descargas locales
+spikes/**/samples/
+*.log
