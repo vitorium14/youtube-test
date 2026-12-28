@@ -264,50 +264,81 @@ se guardan en `assets/music/` y `assets/sfx/`, se reutilizan en todos los vídeo
 arrastran dudas de licencia. Es la opción por defecto; una biblioteca local con licencia
 explícita también vale, pero añade un problema legal a cada vídeo.
 
-## 9. Render: configuración y presupuesto de tiempo
+## 9. Render: medido, no supuesto
 
-Chromium headless vía Playwright. Por cada frame: `window.__renderFrame(n)` → leer píxeles →
-ffmpeg. Tres backends detrás de la misma interfaz:
+El spike de la Fase 0 (`spikes/headless-render/FINDINGS.md`) midió la máquina real con una
+escena representativa: 5.000 cubos instanciados + 420 mallas, 316 draw calls, 1920×1080.
 
-| Backend | Velocidad | Cuándo |
-|---|---|---|
-| `page.screenshot()` PNG | más lento | arranque y casos raros |
-| `canvas.toBlob('image/png')` → pipe a ffmpeg | camino principal | por defecto |
-| WebCodecs `VideoEncoder` → H.264 directo | 5–10× más rápido | si el spike muestra que hace falta |
+**Veredicto: 30 minutos de vídeo son viables.** 54.000 frames:
 
-El segundo funciona sin `preserveDrawingBuffer` porque `toBlob` se llama en la misma tarea
-que `renderer.render`. Los frames van por stdin a ffmpeg, **nunca a disco**: 54.000 PNG a
-1080p serían ~39 GB.
+| | ms/frame | 54.000 frames |
+|---|---:|---|
+| Render puro + lectura de píxeles | 4,0 | — |
+| Camino A: `page.screenshot()` PNG | 60,1 | ~54 min |
+| **Camino B: `toBlob` → base64 → ffmpeg** | **20,0** | **~20 min con 1 worker** |
+| Camino B completo con x264 (150 frames reales) | 22,5 | ~20–28 min |
+| SwiftShader forzado (camino B) | 72,0 | ~65 min |
 
-**Presupuesto**: 30 min × 30 fps = **54.000 frames**. La máquina es favorable: 16 núcleos
-lógicos, RX 9070 XT, 31 GB. Aun así, un solo proceso es inviable, así que la paralelización
-no es una optimización para más adelante:
+- La escena cuesta ~1 ms. El 95% del tiempo es **codificar el PNG** (11,5 ms) y moverlo
+  (base64 1,6 ms + transferencia 5,7 ms). Lo que hay que optimizar no es el render.
+- **Camino B gana por 3×** y además es determinista. `page.screenshot()` queda descartado.
+- **4 workers** con rangos disjuntos y un ffmpeg cada uno: 3,4× en captura y 2,3× con
+  codificación → **~12 min** para 54.000 frames. El cuello pasa a ser x264, así que el
+  quinto y el sexto worker ya no escalan.
+- La GPU aparece de verdad: `ANGLE (AMD, AMD Radeon RX 9070 XT (0x00007550) Direct3D11
+  vs_5_0 ps_5_0, D3D11)`. Con `--disable-gpu` cae a SwiftShader, 3,6× más lento.
+- **Consecuencia**: no hace falta WebCodecs. La paralelización por planos sí, pero por
+  comodidad de iteración más que por necesidad.
 
-- se renderiza **por planos**, cada plano a su propio MP4 **sin audio**, todos con parámetros
-  de códec idénticos y concatenados con `-f concat -c copy`;
+**Renderer explícito**, que es lo que hace el frame reproducible. El spike lo verificó con
+SHA-256 de los píxeles, repitiendo el frame y saltando 90 → 0 → 90:
+
+```js
+const renderer = new THREE.WebGLRenderer({
+  canvas, antialias: false, alpha: false, stencil: false, depth: true,
+  preserveDrawingBuffer: true, powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(1);
+renderer.setSize(1920, 1080, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.shadowMap.enabled = false;
+```
+
+Dos avisos que salen de ahí:
+
+- `antialias: false` está puesto por el spike, no por preferencia. Hay que comprobar si el
+  MSAA del navegador es determinista antes de activarlo; si no lo es, el suavizado se hace
+  a mano (supersampling 2× → 4× frames, o un post-proceso). No dar por hecho que el MSAA
+  es seguro.
+- El lanzamiento por defecto de Playwright en Chrome 159 ya usó la GPU real. Los flags
+  (`--use-angle=d3d11`, `--ignore-gpu-blocklist`, `--enable-gpu`, `--disable-gpu-sandbox`)
+  se ponen igualmente, porque el default no es contrato.
+- Siguen haciendo falta los de texto y color: `--force-color-profile=srgb`,
+  `--force-device-scale-factor=1`, `--disable-lcd-text`, `--font-render-hinting=none`, más
+  `await document.fonts.ready`.
+
+**Paralelización**:
+
+- se renderiza **por planos**, cada uno a su propio MP4 **sin audio**, todos con los mismos
+  parámetros de códec y concatenados con `-f concat -c copy`;
 - el audio se muxa **una sola vez al final** (`-c:v copy -c:a aac`), porque la pista ya está
-  mezclada entera en Node. Esto elimina de raíz cualquier problema de sincronía por
-  segmentos;
-- los workers son procesos, cada uno con su Chrome, y se reparten planos;
-- cada plano deja un marcador con hash de su contenido para que un render interrumpido se
-  reanude sin repetir trabajo.
+  mezclada entera en Node. Así desaparece de raíz cualquier desincronía por segmentos;
+- cada worker es un proceso con su Chrome y su ffmpeg, y se reparten planos;
+- cada plano deja un marcador con hash de su contenido, para que un render interrumpido se
+  reanude sin repetir trabajo;
+- los frames van por stdin a ffmpeg, **nunca a disco**: 54.000 PNG a 1080p serían ~39 GB.
 
-**Bucle de iteración (importante con vídeos de 30 minutos):** no se puede esperar una hora
+**Bucle de iteración** (importante con vídeos de 30 minutos): no se puede esperar una hora
 para ver si un plano está bien encuadrado.
 
 - `storyboard` — un frame por plano, PNG: revisar el montaje completo en segundos.
 - `render --planos 12-14` — un trozo de 1 minuto con su audio: revisar ritmo y sincronía.
 - `render` — el vídeo entero.
 
-**Flags del navegador** (medidos en el spike, no supuestos):
-`--use-angle=d3d11`, `--ignore-gpu-blocklist`, `--enable-gpu`,
-`--force-color-profile=srgb`, `--force-device-scale-factor=1`, `--disable-lcd-text`,
-`--font-render-hinting=none`. Sin los flags de GPU, Chromium cae a SwiftShader y el render
-deja de ser viables.
-
 **Master**: H.264 High, `yuv420p`, bt709, `-crf 16`, `-preset slow`, `-movflags +faststart`,
-GOP 60. YouTube recomprime, pero partir de crf 16 evita artefactos en color plano y
-degradados.
+GOP 60. El MP4 de prueba salió con 150 frames decodificables, 5,00 s exactos y `moov` antes
+de `mdat`. ~3,2 GB por vídeo de 30 min a crf 16.
 
 ## 10. Voces: local gratis o ElevenLabs de pago
 
@@ -469,11 +500,12 @@ simulación que "casi siempre" sale bien.
 
 ## 14. Fases
 
-- **Fase 0 — spike de rendimiento** (en curso): 3 s de una escena three.js a MP4 headless,
-  ms/frame por camino de captura, identificación de la GPU, test de determinismo y escalado
-  en paralelo. Es la única incógnita que puede invalidar el diseño.
-- **Fase 1 — la simulación del pueblo**: 100 días, 5.000 agentes, contacto, infección,
-  muerte, eventos con importancia, `agents.bin`. Con test de determinismo. Sin vídeo todavía.
+- **Fase 0 — spike de rendimiento** (hecha): ver §9. Viable, camino B y renderer explícito.
+- **Fase 1 — la simulación del pueblo** (hecha): `src/sim` con 100 días y 5.000 habitantes
+  en 3,5 s, trace de 103 MB, determinista y con test de hash. El trazado por defecto
+  (`seed 7`) da la historia: paciente cero el día 0, primer mordisco el día 6, primera
+  muerte el día 12, toque de queda el día 57, los distritos cayendo del 94 al 95 y 323
+  supervivientes al final de los 100 días.
 - **Fase 2 — voz y montaje**: `tts` con caché, `timeline`, mapeo film↔sim, y un MP4 con
   audio de verdad aunque el vídeo sea un marco de color.
 - **Fase 3 — `town_overview` con datos reales**: 5.000 agentes instanciados, contador de
